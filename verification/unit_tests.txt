@@ -1,0 +1,39 @@
+test_cases (week2.person1.tests.test_exposure.TestExposure.test_cases) ... ok
+test_counts (week2.person1.tests.test_exposure.TestExposure.test_counts) ... ok
+test_custom_threshold (week2.person1.tests.test_exposure.TestExposure.test_custom_threshold) ... ok
+test_latent (week2.person1.tests.test_exposure.TestExposure.test_latent) ... ok
+test_cases (week2.person1.tests.test_redundancy.TestRedundancy.test_cases) ... ok
+test_cases (week2.person1.tests.test_shadowing.TestShadowing.test_cases) ... ok
+test_networks (week2.person1.tests.test_shadowing.TestShadowing.test_networks) ... ok
+test_scope (week2.person1.tests.test_shadowing.TestShadowing.test_scope) ... ok
+test_skipped (week2.person1.tests.test_shadowing.TestShadowing.test_skipped) ... ok
+test_address (week2.person2.tests.test_normalizer.TestNormalizer.test_address) ... ok
+test_any_source (week2.person2.tests.test_normalizer.TestNormalizer.test_any_source) ... ok
+test_difference (week2.person2.tests.test_normalizer.TestNormalizer.test_difference) ... ok
+test_equivalence (week2.person2.tests.test_normalizer.TestNormalizer.test_equivalence) ... ok
+test_ranges (week2.person2.tests.test_normalizer.TestNormalizer.test_ranges) ... ok
+test_empty (week2.person2.tests.test_parser.TestParser.test_empty) ... ok
+test_file_and_stdin (week2.person2.tests.test_parser.TestParser.test_file_and_stdin) ... ok
+test_sample (week2.person2.tests.test_parser.TestParser.test_sample) ... ok
+test_tables_order (week2.person2.tests.test_parser.TestParser.test_tables_order) ... ok
+test_bad_rules (week2.person2.tests.test_validator.TestValidator.test_bad_rules) ... ok
+test_broken_example (week2.person2.tests.test_validator.TestValidator.test_broken_example) ... ok
+test_partial_table (week2.person2.tests.test_validator.TestValidator.test_partial_table) ... ok
+test_comment_and_option_order (week2.person3.tests.test_compare.TestCompare.test_comment_and_option_order) ... ok
+test_edit (week2.person3.tests.test_compare.TestCompare.test_edit) ... ok
+test_policy (week2.person3.tests.test_compare.TestCompare.test_policy) ... ok
+test_reorder (week2.person3.tests.test_compare.TestCompare.test_reorder) ... ok
+test_counts (week2.person3.tests.test_dashboard.TestDashboard.test_counts) ... ok
+test_empty (week2.person3.tests.test_dashboard.TestDashboard.test_empty) ... ok
+test_invalid_report (week2.person3.tests.test_exporter.TestExporter.test_invalid_report) ... ok
+test_roundtrip (week2.person3.tests.test_exporter.TestExporter.test_roundtrip) ... ok
+test_cli (week2.person3.tests.test_integration.TestIntegration.test_cli) ... ok
+test_original_sample (week2.person3.tests.test_integration.TestIntegration.test_original_sample) ... ok
+test_config (week2.person3.tests.test_risk_score.TestRiskScore.test_config) ... ok
+test_duplicate_identity (week2.person3.tests.test_risk_score.TestRiskScore.test_duplicate_identity) ... ok
+test_scoring (week2.person3.tests.test_risk_score.TestRiskScore.test_scoring) ... ok
+
+----------------------------------------------------------------------
+Ran 34 tests in 7.403s
+
+OK

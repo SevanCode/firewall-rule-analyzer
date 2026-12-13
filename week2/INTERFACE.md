@@ -1,59 +1,17 @@
-# Shared Project Interfaces
+# Module interfaces
 
-## Shared Models
+All modules use the `Rule`, `Finding`, `SkippedLine`, and `RuleSyntaxError` models re-exported by `models.py`. Rules retain file order and original line numbers.
 
-All members use the same Rule, Finding, SkippedLine
-and Report models through week2/models.py.
+- `person2.parser.read_rules_file(path)` reads a UTF-8 text file or stdin (`-`).
+- `person2.parser.scan(lines)` returns `(rules, policies, skipped)`. Policy keys are `table/chain`; unsupported inputs are stored in `SkippedLine` records. The canonical `Rule` fields are documented in the original shared class.
+- `person2.normalizer.generate_rule_id(rule)` returns a stable content fingerprint. The reporting module adds an occurrence number to distinguish duplicates.
+- `person1.shadowing.detect_shadowing(rules, skipped=())` returns `Finding` objects; `lines` is `(earlier, affected_later)`.
+- `person1.exposure.detect_broad_exposure(rules, source_threshold=65536, port_threshold=100, shadowed_lines=None, skipped=())` returns exposure findings.
+- `person1.redundancy.detect_policy_redundancy(rules, policies, skipped=(), shadowed_lines=None)` returns filtering-decision redundancy findings.
+- `person3.risk_score.load_config(path=None)` reads and validates defaults and optional overrides; `score_rules(rules, findings, config)` returns individual scores and `rank_rules(rows)` orders by score.
+- `person3.exporter.export_report(report, path)` writes JSON; `load_report(path)` validates and reloads the saved schema.
+- `person3.compare.compare_reports(previous, current)` returns a structured comparison.
+- `person3.dashboard.render_dashboard(report)` returns a compact terminal summary.
+- `rules_check.analyze(lines, source='<input>', config=None, group_by='port')` orchestrates all modules and returns the complete JSON-compatible report.
 
-Do not create incompatible copies of these classes.
-
-## Person 2 - Input Processing
-
-Returns:
-
-- Normalized rules in their original order.
-- Default chain policies.
-- Skipped lines and reasons.
-- Stable content-based rule identifiers.
-- Warnings about incomplete or unsupported input.
-
-The existing scan interface returns:
-
-    rules, policies, skipped
-
-Additional warnings and identifiers should be
-coordinated with the team.
-
-## Person 1 - Cybersecurity Analysis
-
-Receives normalized rules and policies.
-
-Returns structured findings for:
-
-- Shadowing
-- Broad exposure
-- Default-policy redundancy
-
-Each finding includes affected rules, reasons
-and suggested improvements.
-
-## Person 3 - Reporting
-
-Receives normalized rules and security findings.
-
-Produces:
-
-- Numerical risk scores
-- Ranked rules
-- JSON reports
-- Analysis comparisons
-- Summary dashboard
-
-Person 3 coordinates the main application integration.
-
-## Collaboration
-
-Shared model changes must be approved by the team.
-
-Only the designated integration owner should modify
-the main rules_check.py during final integration.
+The original parser and reports are preserved as reference, not used as the active parser. Findings contain descriptive reasons and suggested reviews; the application assigns display IDs and stable comparison keys.

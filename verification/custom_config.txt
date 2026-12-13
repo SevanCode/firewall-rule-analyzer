@@ -1,0 +1,29 @@
+FIREWALL RULE ANALYZER - SUMMARY
+================================================================
+File: week2/rules_sample.txt
+Parsed rules: 57
+Skipped lines: 0
+Findings: 38 | Flagged rules: 34
+Risk categories: HIGH 2 | MEDIUM 0 | LOW 32 | NONE 23
+Rule types: ACCEPT 31 | DROP 26
+Findings by type:
+  broad_ports: 2
+  broad_source: 3
+  conflict: 1
+  duplicate: 2
+  policy_redundant: 24
+  risky_port: 2
+  shadowed: 4
+
+Top 10 ranked rules:
+  Line   Score  Category  Action   Scope
+  L11       80  HIGH      ACCEPT   filter/INPUT
+  L35       80  HIGH      ACCEPT   filter/INPUT
+  L23       35  LOW       ACCEPT   filter/INPUT
+  L58       35  LOW       ACCEPT   filter/INPUT
+  L22       30  LOW       ACCEPT   filter/INPUT
+  L36       30  LOW       DROP     filter/INPUT
+  L33       25  LOW       ACCEPT   filter/INPUT
+  L39       20  LOW       ACCEPT   filter/INPUT
+  L46       20  LOW       DROP     filter/INPUT
+  L62       20  LOW       ACCEPT   filter/INPUT

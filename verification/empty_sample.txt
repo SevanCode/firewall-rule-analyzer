@@ -1,0 +1,13 @@
+FIREWALL RULE ANALYZER - SUMMARY
+================================================================
+File: week2/person2/examples/rules_empty.txt
+Parsed rules: 0
+Skipped lines: 0
+Findings: 0 | Flagged rules: 0
+Risk categories: HIGH 0 | MEDIUM 0 | LOW 0 | NONE 0
+Rule types: none
+Findings by type:
+  None detected
+
+Top 0 ranked rules:
+  Line   Score  Category  Action   Scope

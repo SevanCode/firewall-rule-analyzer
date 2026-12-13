@@ -1,0 +1,20 @@
+FIREWALL RULE ANALYZER - SUMMARY
+================================================================
+File: week2/person1/examples/rules_redundancy.txt
+Parsed rules: 6
+Skipped lines: 0
+Findings: 4 | Flagged rules: 4
+Risk categories: HIGH 0 | MEDIUM 0 | LOW 4 | NONE 2
+Rule types: ACCEPT 3 | DROP 2 | REJECT 1
+Findings by type:
+  broad_source: 2
+  policy_redundant: 2
+
+Top 6 ranked rules:
+  Line   Score  Category  Action   Scope
+  L6        25  LOW       ACCEPT   filter/INPUT
+  L7        25  LOW       ACCEPT   filter/INPUT
+  L4         5  LOW       DROP     filter/INPUT
+  L9         5  LOW       ACCEPT   filter/OUTPUT
+  L5         0  NONE      DROP     filter/INPUT
+  L8         0  NONE      REJECT   filter/INPUT

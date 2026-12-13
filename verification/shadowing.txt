@@ -1,0 +1,22 @@
+FIREWALL RULE ANALYZER - SUMMARY
+================================================================
+File: week2/person1/examples/rules_shadowing.txt
+Parsed rules: 6
+Skipped lines: 0
+Findings: 5 | Flagged rules: 5
+Risk categories: HIGH 0 | MEDIUM 0 | LOW 5 | NONE 1
+Rule types: ACCEPT 2 | DROP 4
+Findings by type:
+  broad_ports: 1
+  broad_source: 1
+  policy_redundant: 2
+  shadowed: 1
+
+Top 6 ranked rules:
+  Line   Score  Category  Action   Scope
+  L5        25  LOW       ACCEPT   filter/INPUT
+  L8        25  LOW       ACCEPT   filter/INPUT
+  L6        20  LOW       DROP     filter/INPUT
+  L7         5  LOW       DROP     filter/INPUT
+  L9         5  LOW       DROP     filter/INPUT
+  L10        0  NONE      DROP     filter/OUTPUT

@@ -1,0 +1,10 @@
+*filter
+:INPUT DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+-A INPUT -p tcp --dport 23 -j DROP
+-A INPUT -p tcp --dport 80 -j DROP
+-A INPUT -p tcp --dport 80:100 -j ACCEPT
+-A INPUT -p tcp --dport 443 -j ACCEPT
+-A INPUT -p tcp --dport 25 -j REJECT
+-A OUTPUT -p tcp --dport 443 -j ACCEPT
+COMMIT

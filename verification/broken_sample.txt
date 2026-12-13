@@ -1,0 +1,43 @@
+FIREWALL RULE ANALYZER - SUMMARY
+================================================================
+File: week2/person2/examples/rules_broken.txt
+Parsed rules: 2
+Skipped lines: 6
+Findings: 2 | Flagged rules: 2
+Risk categories: HIGH 0 | MEDIUM 0 | LOW 2 | NONE 0
+Rule types: ACCEPT 2
+Findings by type:
+  broad_source: 2
+
+Top 2 ranked rules:
+  Line   Score  Category  Action   Scope
+  L3        25  LOW       ACCEPT   filter/INPUT
+  L10       25  LOW       ACCEPT   filter/INPUT
+WARNING: Skipped or unsupported input: definitive shadowing and policy redundancy are suppressed.
+
+FINDINGS
+F1 [MEDIUM] L3: Broad source network
+  Lines: 3
+  Why: The source condition covers 4,294,967,296 IPv4 addresses. The configured threshold is 65,536 addresses. This describes the written rule, not confirmed live access. Some input lines were skipped; analysis may be incomplete.
+  Review: Review whether the permitted source network can be narrowed.
+F2 [MEDIUM] L10: Broad source network
+  Lines: 10
+  Why: The source condition covers 4,294,967,296 IPv4 addresses. The configured threshold is 65,536 addresses. This describes the written rule, not confirmed live access. Some input lines were skipped; analysis may be incomplete.
+  Review: Review whether the permitted source network can be narrowed.
+
+DEFAULT POLICIES
+  filter/INPUT: DROP
+
+RULE GROUPS (by port)
+  filter/INPUT / 53 (dns) (1)
+    L10 ACCEPT udp ANY 53  F2
+  filter/INPUT / 443 (https) (1)
+    L3 ACCEPT tcp ANY 443  F1
+
+SKIPPED / UNSUPPORTED LINES
+  L4: port out of range: 99999 | -A INPUT -p tcp --dport 99999 -j ACCEPT
+  L5: missing value for --dport | -A INPUT -p tcp --dport -j ACCEPT
+  L6: invalid or unsupported IPv4 address: '999.1.1.1' | -A INPUT -s 999.1.1.1 -j ACCEPT
+  L7: missing -j target | -A INPUT -p tcp --dport 22
+  L8: expected -A and a chain name | THIS IS AN UNKNOWN RULE
+  L9: unsupported option: --unknown-option | -A INPUT -p tcp --unknown-option yes -j ACCEPT

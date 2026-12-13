@@ -1,0 +1,19 @@
+{
+  "source_threshold": 65536,
+  "port_threshold": 100,
+  "risky_ports": [23, 445, 1433, 3389, 5900],
+  "weights": {
+    "risky_port": 40,
+    "duplicate": 10,
+    "conflict": 30,
+    "shadowed": 20,
+    "broad_source": 25,
+    "broad_ports": 25,
+    "broad_protocol": 20,
+    "unrestricted_accept": 60,
+    "policy_redundant": 5
+  },
+  "medium_threshold": 40,
+  "high_threshold": 70,
+  "latent_multiplier": 0.25
+}
