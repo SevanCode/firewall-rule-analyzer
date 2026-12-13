@@ -1,0 +1,24 @@
+FIREWALL RULE ANALYZER - SUMMARY
+================================================================
+File: week2/person1/examples/rules_exposure.txt
+Parsed rules: 8
+Skipped lines: 0
+Findings: 6 | Flagged rules: 5
+Risk categories: HIGH 0 | MEDIUM 1 | LOW 4 | NONE 3
+Rule types: ACCEPT 7 | DROP 1
+Findings by type:
+  broad_ports: 2
+  broad_source: 2
+  policy_redundant: 1
+  risky_port: 1
+
+Top 8 ranked rules:
+  Line   Score  Category  Action   Scope
+  L5        40  MEDIUM    ACCEPT   filter/INPUT
+  L7        25  LOW       ACCEPT   filter/INPUT
+  L8        25  LOW       ACCEPT   filter/INPUT
+  L9        25  LOW       ACCEPT   filter/INPUT
+  L10        5  LOW       DROP     filter/INPUT
+  L3         0  NONE      ACCEPT   filter/INPUT
+  L4         0  NONE      ACCEPT   filter/INPUT
+  L6         0  NONE      ACCEPT   filter/INPUT

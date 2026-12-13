@@ -1,0 +1,6 @@
+{
+  "source_threshold": 256,
+  "port_threshold": 20,
+  "weights": {"risky_port": 80, "broad_ports": 35},
+  "high_threshold": 70
+}

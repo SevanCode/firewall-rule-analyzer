@@ -1,0 +1,6 @@
+*filter
+:INPUT DROP [0:0]
+-A INPUT -p tcp -s 192.0.2.10 --dport 22 -j ACCEPT
+-A INPUT -s 192.0.2.10/32 -p tcp --dport 22 -j ACCEPT
+-A INPUT --source 192.0.2.10/32 --protocol 6 --destination-port 22 --jump ACCEPT
+COMMIT

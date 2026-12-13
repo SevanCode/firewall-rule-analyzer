@@ -1,0 +1,9 @@
+*filter
+:INPUT DROP [0:0]
+-A INPUT -i lo -j ACCEPT
+-A INPUT -s 192.0.2.0/24 -p tcp -j ACCEPT
+-A INPUT -s 192.0.2.10/32 -p tcp --dport 22 -j DROP
+-A INPUT -p tcp --dport 3389 -j ACCEPT
+-A INPUT -s 203.0.113.11/32 -p tcp --dport 30000:40000 -j ACCEPT
+-A INPUT -p udp --dport 9999 -j DROP
+COMMIT
