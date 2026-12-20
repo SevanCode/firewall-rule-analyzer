@@ -184,7 +184,7 @@ interpreted across unrelated systems. In the browser interface, the
 
 ### 8. Open the Python interface
 
-The snapshot save commands in step 2 must be run first. Then:
+After building Java, start the local browser interface (no CLI snapshot import is required):
 
 ```bash
 python3 ui/app.py
@@ -193,7 +193,18 @@ python3 ui/app.py
 Open `http://127.0.0.1:8765` in your browser (or run
 `open http://127.0.0.1:8765` in a second macOS terminal).
 
+- **Upload firewall configuration:** choose a UTF-8 .txt file, enter a system name
+  and a unique snapshot name, then click **Upload & analyze**. The Java parser
+  validates the export, saves it under the specified system, and the browser
+  immediately opens its analysis. Upload the supplied sample as web/original
+  and the changed file as web/changed, then compare them. Uploads are limited
+  to 256 KiB and 500 nonblank, noncomment lines. A completely unrecognized
+  file is rejected; recognized exports with skipped input show warnings.
+  Existing snapshots are never overwritten.
 - **Rules & risk:** select a snapshot, filter by risk or search for a rule/line.
+  All affected finding categories are listed; related findings are identified
+  separately as context. Investigation shows each individual finding, its
+  criteria, recommendation, and the explanation of every score component.
 - **Rule investigation:** click a rule's line number.
 - **Compare snapshots:** choose the old and new snapshots and open comparison.
 - **Cleanup plan:** view proposed removals and grouped redundancies.
@@ -233,13 +244,13 @@ Tests include:
 - CIDR normalization, /0 and /32, source and port ranges.
 - Duplicate rule occurrences and fingerprints.
 - Shadowing, conflict and partial overlap; separation by chain.
-- Configurable score components, overlap suppression and latent weighting.
+- Independent additive score components, composite floor, confirmed/possible conflicts and latent weighting.
 - Regression test for the line 33 /24.
 - Cleanup and investigation.
 - Saving/listing snapshots, comparison ranking and combined system separation.
 - Raw evidence bytes and SHA-256 verification; no overwrite.
 - Local HTTP interface filtering, investigation, comparison and JSON/ZIP
-  downloads.
+  downloads, browser file upload, validation and no-overwrite checks.
 
 The integration tests create and remove temporary snapshot and evidence
 directories. They do not touch your saved snapshots.
@@ -283,9 +294,10 @@ The scores use transparent, configurable **review-priority heuristics**.
 
 | Finding | Default weight |
 |---|---:|
-| Unrestricted ACCEPT | 60 |
+| Unrestricted ACCEPT (composite minimum, not additive) | 60 |
 | Risky port | 40 |
-| Conflict | 30 |
+| Equivalent-match conflict | 30 |
+| Confirmed non-equivalent overlap with opposing decisions | 10 |
 | Broad source | 25 |
 | Broad port range | 25 |
 | Broad protocol | 20 |
@@ -294,10 +306,27 @@ The scores use transparent, configurable **review-priority heuristics**.
 | Policy redundancy | 5 |
 
 Weights are design choices for this project, not empirically validated
-probabilities or standard-mandated values. The scoring algorithm suppresses
-overlapping categories, applies a 0.25 exposure multiplier for proven
-shadowing, and caps the final score at 100. Thresholds: HIGH from 70, MEDIUM
-from 40, LOW above 0, NONE for 0; unsupported rules are NOT_ASSESSED.
+probabilities or standard-mandated values. Each independent finding category
+contributes once per affected rule; all individual findings remain visible,
+including repeated relationships, related-rule context, and zero-point
+findings. Sensitive destination ports are checked independently of source
+restrictions (also for any-port permissions); the list is configurable.
+For example, TCP 3389 from any source scores 25 + 40 = 65; from one address
+it retains the sensitive-port contribution of 40. A composite unrestricted
+ACCEPT finding retains the component findings and contributes only any top-up
+to the configured minimum exposure score of 60. The raw score may exceed 100,
+but the final score is capped at 100.
+Confirmed intersecting simple source/protocol/port predicates with opposing
+decisions and non-equivalent match conditions contribute 10. More complex
+possible conflicts remain informational (zero unless an equivalent-match
+conflict also affects the rule); the model does not assert live overlap.
+Proven shadowing reduces the exposure components by the configurable 0.25
+multiplier; structural contributions are not reduced. A permissive INPUT or
+FORWARD default policy is a separately displayed chain-level finding, not
+an arbitrary individual rule score. Thresholds: HIGH from 70, MEDIUM from 40,
+LOW above 0, NONE for 0 (no scored contributions; findings can still exist);
+unsupported rules are NOT_ASSESSED.
+
 
 A score of 0 does not establish safety. Findings and scores do not prove
 actual reachability or exposure. The default risky-port list is a
@@ -311,8 +340,14 @@ is vulnerable.
   unsupported options, and other firewall products are not fully modeled.
   Skipped input is preserved and flagged; incomplete inputs suppress
   definitive ordering findings and cleanup proposals where proof is unsafe.
-- The tool is read-only. It does not inspect a running firewall, scan hosts,
-  execute iptables, or apply cleanup suggestions.
+- The tool is read-only with respect to firewalls: browser uploads save
+  local analysis snapshots only. It does not inspect a running firewall,
+  scan hosts, execute iptables, or apply cleanup suggestions.
+- Exposure scoring focuses on new inbound/forwarded ACCEPT permissions;
+  outbound rules, loopback and established/related-only traffic do not get
+  the same inbound exposure findings. The analyzer is not a general service
+  inventory or policy-intent verifier. Broad-source scoring remains a
+  configurable threshold rather than a graded probability of exploitation.
 - Snapshot time is the saved file's modification time, not an authenticated
   original collection timestamp. A snapshot records the raw export; it is
   parsed when loaded.

@@ -104,20 +104,25 @@ public final class RiskScorer {
 
             // Store each qualifying category only once, even when several
             // separate findings of that category affect the same rule.
-            if (isScorable(finding)) {
-                weights.putIfAbsent(kind, (double) config.weight(kind.key()));
-            }
+            // Every affected category is represented, even informational ones.
+            // Repeated findings of one category do not inflate its contribution.
+            double weight = isScorable(finding) ? config.weight(kind.key()) : 0.0;
+            weights.merge(kind, weight, Math::max);
         }
 
-        suppressOverlappingExposure(weights);
-
-        if (shadowed) {
-            applyLatentMultiplier(weights);
-
-            // One highest contribution for overlapping ordering findings.
-            keepLargest(weights,
-                    List.of(Kind.SHADOWED, Kind.CONFLICT, Kind.DUPLICATE));
+        // Unrestricted ACCEPT summarizes constituent exposure categories.
+        // Its configured weight is a floor, not a second independent penalty.
+        if (weights.containsKey(Kind.UNRESTRICTED_ACCEPT)) {
+            double independent = EXPOSURE_KINDS.stream()
+                    .filter(k -> k != Kind.UNRESTRICTED_ACCEPT)
+                    .mapToDouble(k -> weights.getOrDefault(k, 0.0)).sum();
+            weights.put(Kind.UNRESTRICTED_ACCEPT,
+                    Math.max(0.0, config.weight(Kind.UNRESTRICTED_ACCEPT.key()) - independent));
         }
+
+        // Separate structural categories remain visible and additive.
+        // Proven shadowing discounts only exposure-related components.
+        if (shadowed) applyLatentMultiplier(weights);
 
         Map<String, Double> components = new TreeMap<>();
         weights.forEach((kind, weight) -> components.put(kind.key(), weight));
@@ -137,41 +142,12 @@ public final class RiskScorer {
                 || "equivalent".equals(finding.criteria().get("overlap"));
     }
 
-    //* Example: unrestricted_accept=60 replaces broad_source and broad_protocol.
-    private void suppressOverlappingExposure(Map<Kind, Double> weights) {
-        if (weights.containsKey(Kind.UNRESTRICTED_ACCEPT)) {
-            for (Kind kind : EXPOSURE_KINDS) {
-                if (kind != Kind.UNRESTRICTED_ACCEPT) weights.remove(kind);
-            }
-        } else {
-            // The risky-port criterion already requires unrestricted sources.
-            keepLargest(weights, List.of(Kind.RISKY_PORT, Kind.BROAD_SOURCE));
-        }
-    }
-
     //* Example: risky_port=40 becomes 10 with the default multiplier of 0.25.
     private void applyLatentMultiplier(Map<Kind, Double> weights) {
         for (Kind kind : EXPOSURE_KINDS) {
             if (weights.containsKey(kind)) {
                 weights.put(kind, weights.get(kind) * config.latentMultiplier());
             }
-        }
-    }
-
-    //* Example: shadowed=20, conflict=30, duplicate=10 -> keep conflict=30.
-    // In case of a tie, prefer the first category in the supplied list.
-    private void keepLargest(Map<Kind, Double> weights, List<Kind> family) {
-        Kind largest = null;
-
-        for (Kind kind : family) {
-            if (weights.containsKey(kind)
-                    && (largest == null || weights.get(kind) > weights.get(largest))) {
-                largest = kind;
-            }
-        }
-
-        for (Kind kind : family) {
-            if (kind != largest) weights.remove(kind);
         }
     }
 

@@ -222,6 +222,29 @@ public final class ReportWriter {
             levels.merge(risk.riskLevel(), 1, Integer::sum);
         }
 
+        // Policy findings apply to entire chains, not an arbitrary rule line.
+        List<Map<String, Object>> policyFindings = new ArrayList<>();
+        for (String scope : List.of("filter/INPUT", "filter/FORWARD")) {
+            if ("ACCEPT".equals(snapshot.parsed().policies().get(scope))) {
+                policyFindings.add(object("kind", "permissive_default_policy",
+                        "scope", scope, "policy", "ACCEPT",
+                        "title", "Permissive default policy",
+                        "explanation", "Traffic reaching the end of this chain without a terminating decision is accepted.",
+                        "recommendation", "Review whether the default policy matches the intended filtering policy."));
+            }
+        }
+        Map<Integer, List<Finding>> contextByLine = new HashMap<>();
+        for (Finding f : findings) {
+            for (int line : f.relatedLines()) {
+                contextByLine.computeIfAbsent(line, k -> new ArrayList<>()).add(f);
+            }
+        }
+        List<String> warnings = new ArrayList<>();
+        if (!snapshot.parsed().skipped().isEmpty())
+            warnings.add("Incomplete input: skipped lines may affect behavior.");
+        if (risks.stream().anyMatch(r -> !r.inScope()))
+            warnings.add("Some parsed rules are outside the supported assessment scope.");
+
         return object(
                 "schemaVersion", SCHEMA_VERSION,
                 "reportType", "analysis",
@@ -229,17 +252,20 @@ public final class ReportWriter {
                 "config", configMap(),
                 "summary", object("ruleCount", risks.size(),
                         "findingCount", findings.size(),
+                        "policyFindingCount", policyFindings.size(),
                         "skippedCount", snapshot.parsed().skipped().size(),
                         "riskLevels", levels),
                 "rankedRules", risks.stream()
                         .map(r -> object("rule", ruleMap(byLine.get(r.lineNumber())),
-                                "risk", riskMap(r))).toList(),
+                                "risk", riskMap(r),
+                                "relatedFindings", contextByLine.getOrDefault(r.lineNumber(), List.of())
+                                        .stream().map(ReportWriter::findingMap).toList())).toList(),
+                "policyFindings", policyFindings,
                 "findings", findings.stream().map(ReportWriter::findingMap).toList(),
                 "policies", new TreeMap<>(snapshot.parsed().policies()),
                 "skipped", snapshot.parsed().skipped().stream()
                         .map(ReportWriter::skippedMap).toList(),
-                "warnings", snapshot.parsed().skipped().isEmpty()
-                        ? List.of() : List.of("Incomplete input: skipped lines may affect behavior."),
+                "warnings", warnings,
                 "interpretation", "Review-priority scores, not exploitation probabilities or proof of safety."
         );
     }
@@ -307,7 +333,32 @@ public final class ReportWriter {
                 "reachability", risk.reachability(),
                 "shadowed", risk.shadowed(),
                 "scoreComponents", new TreeMap<>(risk.scoreComponents()),
+                "scoreNotes", scoreNotes(risk),
                 "findings", risk.findings().stream().map(ReportWriter::findingMap).toList());
+    }
+
+    private static Map<String, String> scoreNotes(RuleRisk risk) {
+        Map<String, String> notes = new TreeMap<>();
+        for (Finding f : risk.findings()) {
+            String key = f.kind().key();
+            double value = risk.contribution(f.kind());
+            String note = "Counted once for this category; every finding is retained.";
+            if (f.kind() == Finding.Kind.UNRESTRICTED_ACCEPT) {
+                note = "Composite summary: only any top-up to its configured minimum is counted.";
+            } else if (f.kind() == Finding.Kind.CONFLICT && value == 0
+                    && risk.findings().stream().noneMatch(other -> other.kind() == Finding.Kind.CONFLICT
+                            && "equivalent".equals(other.criteria().get("overlap")))) {
+                note = "Informational possible overlap; its matching intersection is not established by this check.";
+            } else if (value == 0) {
+                note = "Zero contribution under the configured weights or exposure adjustment.";
+            }
+            if (risk.shadowed() && Set.of("unrestricted_accept", "risky_port",
+                    "broad_source", "broad_ports", "broad_protocol").contains(key)) {
+                note += " Proven shadowing: configured latent exposure multiplier applied.";
+            }
+            notes.put(key, note);
+        }
+        return notes;
     }
 
     //* Example: an invalid CIDR on line 8 is preserved with its parser error.

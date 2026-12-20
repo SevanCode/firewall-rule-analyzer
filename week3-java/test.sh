@@ -8,8 +8,13 @@ bash build.sh
 
 mkdir -p target/test-classes
 
+if command -v javac >/dev/null 2>&1; then
+    compiler=(javac --release 21)
+else
+    compiler=(java -m jdk.compiler/com.sun.tools.javac.Main -source 21 -target 21)
+fi
 find src/test/java -name '*.java' -print0 |
-    xargs -0 javac --release 21 \
+    xargs -0 "${compiler[@]}" \
     -cp target/classes \
     -d target/test-classes
 

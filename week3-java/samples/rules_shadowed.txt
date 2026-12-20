@@ -1,0 +1,8 @@
+# Teaching example only: do not apply to a live firewall.
+*filter
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+-A INPUT -p tcp --dport 3389 -j DROP
+-A INPUT -p tcp --dport 3389 -j ACCEPT
+COMMIT

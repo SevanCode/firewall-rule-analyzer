@@ -202,20 +202,28 @@ public final class FirewallAnalyzer {
                 }
 
                 boolean identical = RuleMatcher.sameMatch(first, second);
+                // With only source/protocol/destination-port conditions, the
+                // normalized intersection is established in our packet model.
+                // More complex extra predicates remain conservatively possible.
+                boolean definiteOverlap = !identical && first.getExtras().isEmpty()
+                        && second.getExtras().isEmpty();
+                Kind kind = definiteOverlap ? Kind.PARTIAL_CONFLICT : Kind.CONFLICT;
 
                 findings.add(new Finding(
-                        Kind.CONFLICT,
+                        kind,
                         List.of(first.getLineNumber(), second.getLineNumber()),
                         List.of(),
                         identical ? "Conflicting filtering decisions"
+                                : definiteOverlap ? "Overlapping opposing decisions"
                                 : "Potentially overlapping conflicting rules",
                         "The written rules have opposing allow/block decisions "
                                 + (identical ? "for equivalent matching conditions."
+                                : definiteOverlap ? "and their modeled matching conditions intersect."
                                 : "and their matching conditions may overlap.")
                                 + " Rule order and other earlier rules determine the outcome."
                                 + incompleteNote(incomplete),
                         Map.of("scope", first.getScope(),
-                                "overlap", identical ? "equivalent" : "possible",
+                                "overlap", identical ? "equivalent" : definiteOverlap ? "confirmed_partial" : "possible",
                                 "earlier_target", first.getTarget(),
                                 "later_target", second.getTarget(),
                                 "input_complete", String.valueOf(!incomplete)),
@@ -245,7 +253,7 @@ public final class FirewallAnalyzer {
             long sourceCount = countSources(rule);
             boolean isShadowed = shadowed.contains(rule.getLineNumber());
 
-            // One unrestricted-ACCEPT finding subsumes the breadth findings.
+            // Record the composite finding and continue every independent check.
             if (sourceCount == IPV4_ADDRESS_COUNT
                     && rule.getProtocol().equals("all")
                     && rule.getPorts().isEmpty()
@@ -259,7 +267,6 @@ public final class FirewallAnalyzer {
                                 "additional_conditions", "none"),
                         "Review whether access can be restricted to required traffic.",
                         isShadowed, incomplete));
-                continue;
             }
 
             if (sourceCount >= config.sourceThreshold()) {
@@ -275,7 +282,7 @@ public final class FirewallAnalyzer {
                         isShadowed, incomplete));
             }
 
-            if (PORT_PROTOCOLS.contains(rule.getProtocol())) {
+            if (PORT_PROTOCOLS.contains(rule.getProtocol()) || rule.getProtocol().equals("all")) {
                 int portCount = countDestinationPorts(rule);
 
                 if (portCount > config.portThreshold()) {
@@ -291,22 +298,20 @@ public final class FirewallAnalyzer {
                             isShadowed, incomplete));
                 }
 
-                // Preserve Week 2: explicit sensitive ports and unrestricted sources.
-                if (sourceCount == IPV4_ADDRESS_COUNT && !rule.getPorts().isEmpty()) {
-                    List<Integer> hits = riskyPortHits(rule);
-
-                    if (!hits.isEmpty()) {
+                // Independently detect sensitive destinations, including any-port
+                // rules, regardless of the source-address restriction.
+                List<Integer> hits = riskyPortHits(rule);
+                if (!hits.isEmpty()) {
                         findings.add(exposure(rule, Kind.RISKY_PORT,
                                 "Risky destination ports",
-                                "The rule explicitly permits configured sensitive ports "
-                                        + "without a source IP restriction.",
+                                "The rule permits traffic to configured sensitive destination ports. "
+                                        + "Review whether these services and permitted sources are appropriate.",
                                 Map.of("matched_risky_ports", hits.toString(),
                                         "configured_risky_ports", new TreeSet<>(config.riskyPorts()).toString(),
                                         "source_addresses", String.valueOf(sourceCount),
                                         "protocol", rule.getProtocol()),
                                 "Review the permitted sources and whether these services are required.",
                                 isShadowed, incomplete));
-                    }
                 }
             }
 
@@ -364,7 +369,7 @@ public final class FirewallAnalyzer {
     //* Example: 3300:3400 contains configured risky port 3389.
     private List<Integer> riskyPortHits(Rule rule) {
         return config.riskyPorts().stream()
-                .filter(port -> rule.getPorts().stream()
+                .filter(port -> rule.getPorts().isEmpty() || rule.getPorts().stream()
                         .anyMatch(range -> range.contains(port)))
                 .sorted()
                 .toList();

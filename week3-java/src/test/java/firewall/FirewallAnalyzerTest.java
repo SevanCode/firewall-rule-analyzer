@@ -92,7 +92,7 @@ public class FirewallAnalyzerTest {
         ParseResult partial = parse("-A INPUT -p tcp --dport 80:100 -j ACCEPT",
                 "-A INPUT -p tcp --dport 90:120 -j DROP");
         check("Partial overlap detected", ANALYZER.analyze(partial).stream()
-                .anyMatch(f -> f.kind() == Kind.CONFLICT));
+                .anyMatch(f -> f.kind() == Kind.PARTIAL_CONFLICT));
         check("Partial overlap not considered full shadow",
                 ANALYZER.analyze(partial).stream().noneMatch(f -> f.kind() == Kind.SHADOWED));
         ParseResult incomplete = parse("-A INPUT -p tcp --dport 3389 -j DROP", "BROKEN",
@@ -110,17 +110,51 @@ public class FirewallAnalyzerTest {
         check("Broad source contributes 25", score.contribution(Kind.BROAD_SOURCE) == 25);
 
         RuleRisk risky = risk(parse("-A INPUT -p tcp --dport 3389 -j ACCEPT"), 1);
-        check("Risky-port exposure scored at 40", risky.score() == 40);
-        check("Overlapping exposure categories not double-counted",
-                risky.contribution(Kind.BROAD_SOURCE) == 0 && risky.hasFinding(Kind.BROAD_SOURCE));
+        check("Independent risky-port and broad-source contributions sum to 65", risky.score() == 65);
+        check("Broad source and risky port are both present and scored",
+                risky.contribution(Kind.BROAD_SOURCE) == 25 && risky.hasFinding(Kind.BROAD_SOURCE)
+                        && risky.contribution(Kind.RISKY_PORT) == 40 && risky.hasFinding(Kind.RISKY_PORT));
+        RuleRisk singleHost = risk(parse("-A INPUT -s 192.0.2.10/32 -p tcp --dport 3389 -j ACCEPT"), 1);
+        check("Restricted host still has sensitive-port finding", singleHost.hasFinding(Kind.RISKY_PORT)
+                && singleHost.score() == 40 && !singleHost.hasFinding(Kind.BROAD_SOURCE));
+        check("/24 sensitive port scores both independent criteria", risk(parse(
+                "-A INPUT -s 192.0.2.0/24 -p tcp --dport 3389 -j ACCEPT"), 1).score() == 65);
+        RuleRisk anyTcp = risk(parse("-A INPUT -p tcp -j ACCEPT"), 1);
+        check("Any TCP port includes sensitive ports", anyTcp.hasFinding(Kind.RISKY_PORT)
+                && anyTcp.hasFinding(Kind.BROAD_PORTS) && anyTcp.score() == 90);
+        check("Overlapping port range detects a contained sensitive port", risk(parse(
+                "-A INPUT -s 192.0.2.10/32 -p tcp --dport 3380:3390 -j ACCEPT"), 1).hasFinding(Kind.RISKY_PORT));
+        check("Ordinary restricted HTTPS does not get sensitive-port finding", !risk(parse(
+                "-A INPUT -s 192.0.2.10/32 -p tcp --dport 443 -j ACCEPT"), 1).hasFinding(Kind.RISKY_PORT));
         RuleRisk unrestricted = risk(parse("-A INPUT -j ACCEPT"), 1);
-        check("Unrestricted ACCEPT score 60", unrestricted.score() == 60);
+        check("Unrestricted ACCEPT retains all five exposure findings",
+                unrestricted.findings().stream().map(Finding::kind).distinct().count() == 5);
+        check("Unrestricted ACCEPT preserves raw 110 and caps score at 100",
+                unrestricted.rawScore() == 110 && unrestricted.score() == 100
+                        && unrestricted.contribution(Kind.UNRESTRICTED_ACCEPT) == 0);
+        RuleRisk partial = risk(parse(
+                "-A INPUT -s 192.0.2.10/32 -p tcp --dport 80:90 -j DROP",
+                "-A INPUT -s 192.0.2.10/32 -p tcp --dport 85:95 -j ACCEPT"), 2);
+        check("Confirmed partial conflict contributes ten points", partial.score() == 10
+                && partial.hasFinding(Kind.PARTIAL_CONFLICT));
+        RuleRisk possible = risk(parse(
+                "-A INPUT -i lo -j ACCEPT",
+                "-A INPUT -p tcp --dport 443 -j DROP"), 1);
+        check("Uncertain overlap retained with explicit zero contribution",
+                possible.hasFinding(Kind.CONFLICT) && possible.scoreComponents().containsKey("conflict")
+                        && possible.contribution(Kind.CONFLICT) == 0);
 
         RuleRisk shadowed = risk(parse("-A INPUT -p tcp --dport 3389 -j DROP",
                 "-A INPUT -p tcp --dport 3389 -j ACCEPT"), 2);
         check("Shadowed exposure receives latent multiplier",
                 shadowed.contribution(Kind.RISKY_PORT) == 10.0);
-        check("Shadowed conflicting rule score is 40", shadowed.score() == 40.0);
+        check("Shadowed broad source receives multiplier too", shadowed.contribution(Kind.BROAD_SOURCE) == 6.25);
+        check("Shadowing and conflict are separately scored", shadowed.score() == 66.25
+                && shadowed.contribution(Kind.CONFLICT) == 30 && shadowed.contribution(Kind.SHADOWED) == 20);
+        RuleRisk copied = risk(parse("-A INPUT -p tcp --dport 443 -j ACCEPT",
+                "-A INPUT -p tcp --dport 443 -j ACCEPT"), 2);
+        check("Duplicate and shadow findings are both present and scored",
+                copied.contribution(Kind.DUPLICATE) == 10 && copied.contribution(Kind.SHADOWED) == 20);
         RuleRisk unsupported = risk(parse("*nat", "-A PREROUTING -p tcp --dport 443 -j ACCEPT", "COMMIT"), 2);
         check("Unsupported table is NOT_ASSESSED", !unsupported.inScope()
                 && unsupported.riskLevel().equals("NOT_ASSESSED"));

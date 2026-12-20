@@ -27,6 +27,7 @@ public record AnalysisConfig(
             "risky_port", 40,
             "duplicate", 10,
             "conflict", 30,
+            "partial_conflict", 10,
             "shadowed", 20,
             "broad_source", 25,
             "broad_ports", 25,
