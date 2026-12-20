@@ -37,11 +37,9 @@ build/
 ### Mac OS ###
 .DS_Store
 
-# Generated firewall data
-snapshots/
-reports/
-
-# Python environment and cache
-.venv/
+# Local analyzer data and generated files
+/snapshots/
+/reports/
 __pycache__/
 *.pyc
+.venv/

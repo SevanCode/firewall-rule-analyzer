@@ -4,6 +4,10 @@
 import argparse
 import html
 import json
+from email import policy
+from email.parser import BytesParser
+import secrets
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
@@ -14,6 +18,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 LEVELS = ("HIGH", "MEDIUM", "LOW", "NONE", "NOT_ASSESSED")
+MAX_UPLOAD_BYTES = 256 * 1024
+MAX_CONFIG_LINES = 500
+UPLOAD_TOKEN = secrets.token_urlsafe(32)
 
 CSS = """
 :root{font:15px/1.55 system-ui,-apple-system,sans-serif;color:#172638;background:#f3f6fa}
@@ -118,16 +125,17 @@ def table(headers, rows):
 
 
 # Example: details(findings) displays why each rule was flagged and its criteria.
-def finding_details(findings):
+def finding_details(findings, line=None):
     if not findings:
         return '<p class="muted">No findings recorded by the supported checks.</p>'
     output = []
     for item in findings:
         criteria = "".join(f"<li><b>{e(k)}:</b> {e(v)}</li>"
                            for k, v in item["criteria"].items())
-        output.append(f'<details><summary>{e(item["title"])} — {e(item["kind"])}</summary>'
+        role = " — affected rule" if line in item["affectedLines"] else " — related rule (context)" if line is not None else ""
+        output.append(f'<details><summary>{e(item["title"])} — {e(item["kind"])}{e(role)}</summary>'
                       f'<p>{e(item["explanation"])}</p><ul>{criteria}</ul>'
-                      f'<p>Related lines: {e(item["relatedLines"])}</p>'
+                      f'<p>Affected lines: {e(item["affectedLines"])} · Related lines: {e(item["relatedLines"])}</p>'
                       f'<p><b>Recommendation:</b> {e(item["recommendation"])}</p></details>')
     return "".join(output)
 
@@ -140,9 +148,30 @@ def rule_table(items, snapshot):
          e(r["rule"]["scope"]), f'<code>{e(r["rule"]["raw"])}</code>',
          "—" if r["risk"]["score"] is None else e(r["risk"]["score"]),
          level_badge(r["risk"]["riskLevel"]),
-         e(", ".join(f["kind"] for f in r["risk"]["findings"]) or "—")]
+         e(", ".join(sorted({f["kind"] for f in r["risk"]["findings"]})) or "—")
+         + (f'<p class="caption">Related: {e(", ".join(sorted({f["kind"] for f in r.get("relatedFindings", [])})))}</p>'
+            if r.get("relatedFindings") else "")]
         for r in items
     ])
+
+
+def upload_form(selected=""):
+    current_system = split_snapshot(selected)[0] if selected else "web"
+    return (
+        '<section><h2>Upload firewall configuration</h2>'
+        '<p class="caption">Import an exported IPv4 iptables .txt file. The file is saved as a new '
+        'snapshot and analyzed automatically. Existing snapshots are never overwritten.</p>'
+        '<form method="post" action="/upload" enctype="multipart/form-data">'
+        f'<input type="hidden" name="token" value="{e(UPLOAD_TOKEN)}">'
+        '<label>System name<input name="system" required maxlength="64" '
+        f'pattern="[A-Za-z0-9][A-Za-z0-9_-]{{0,63}}" value="{e(current_system)}"></label>'
+        '<label>Snapshot name<input name="snapshot" required maxlength="64" '
+        'pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,63}" placeholder="e.g. monday"></label>'
+        '<label>Firewall export (.txt)<input type="file" name="file" accept=".txt,text/plain" required></label>'
+        '<button class="primary" type="submit">Upload &amp; analyze</button></form>'
+        '<p class="caption">UTF-8 text, up to 256 KiB and 500 configuration lines. '
+        'No live firewall commands are executed.</p></section>'
+    )
 
 
 # Example: page("analysis", ...) wraps content in the same navigation and layout.
@@ -157,7 +186,7 @@ def page(view, selected, body):
             "<title>Firewall Rule Analyzer</title><style>" + CSS + "</style></head>"
                                                                    "<body><header><h1>Firewall Rule Analyzer</h1>"
                                                                    "<p>Read-only analysis of saved IPv4 firewall configurations</p></header>"
-                                                                   "<main><nav>" + "".join(nav) + "</nav>" + body + "</main></body></html>")
+                                                                   "<main><nav>" + "".join(nav) + "</nav>" + (upload_form(selected) if view == "analysis" else "") + body + "</main></body></html>")
 
 
 # Example: downloads("analysis", "web/monday") offers a JSON report and evidence ZIP.
@@ -173,7 +202,8 @@ def render_analysis(data, selected, level, search):
     summary = data["summary"]
     metrics = "".join(f'<div class="metric"><span class="caption">{e(k)}</span><b>{e(v)}</b></div>'
                       for k, v in [("Parsed rules", summary["ruleCount"]),
-                                   ("Findings", summary["findingCount"]),
+                                   ("Rule findings", summary["findingCount"]),
+                                   ("Policy findings", summary.get("policyFindingCount", 0)),
                                    ("Skipped", summary["skippedCount"])]
                       + [(k, summary["riskLevels"].get(k, 0)) for k in LEVELS])
     items = [r for r in data["rankedRules"]
@@ -183,7 +213,15 @@ def render_analysis(data, selected, level, search):
     choices = "".join(f'<option{" selected" if x == level else ""}>{x}</option>'
                       for x in ("ALL", *LEVELS))
     warns = "".join(f'<div class="notice">{e(w)}</div>' for w in data["warnings"])
-    return (f'<section><h2>Risk ranking — {e(selected)}</h2>{metrics}{warns}'
+    policy_rows = "".join(
+        f'<div class="notice"><strong>{e(p["title"])} — {e(p["scope"])}</strong>'
+        f'<p>{e(p["explanation"])}</p><p>{e(p["recommendation"])}</p></div>'
+        for p in data.get("policyFindings", []))
+    skipped = data.get("skipped", [])
+    skipped_panel = (f'<details><summary>Skipped input ({len(skipped)})</summary>'
+                     f'<pre>{e(json.dumps(skipped, indent=2, ensure_ascii=False))}</pre></details>') if skipped else ""
+    return (f'<section><h2>Risk ranking — {e(selected)}</h2><div class="metrics">{metrics}</div>{warns}'
+            f'{policy_rows}{skipped_panel}'
             f'<p class="caption">Broad-source limit: /{data["config"]["minPrefix"]}. '
             f'{e(data["interpretation"])}</p>{downloads("analysis", selected)}'
             f'<form method="get"><input type="hidden" name="view" value="analysis">'
@@ -205,16 +243,20 @@ def render_investigation(data, selected):
     ])
     chain = table(["Line", "Rule"], [[e(x["lineNumber"]), f'<code>{e(x["raw"])}</code>']
                                      for x in data["chainRules"]])
-    scores = table(["Criterion", "Contribution"], [[e(k), e(v)]
-                                                   for k, v in risk["scoreComponents"].items()])
+    scores = table(["Criterion", "Contribution", "Scoring explanation"],
+                   [[e(k), e(v), e(risk.get("scoreNotes", {}).get(k, ""))]
+                    for k, v in risk["scoreComponents"].items()])
+    raw_score = risk.get("rawScore")
+    cap_note = (f'<p class="caption">Raw score: {e(raw_score)}; final score capped at 100.</p>'
+                if raw_score is not None and raw_score > 100 else "")
     return (f'<section><h2>Rule investigation — line {rule["lineNumber"]}</h2>'
             f'<p><code>{e(rule["raw"])}</code></p><p>{level_badge(risk["riskLevel"])} '
             f'Score: {e(risk["score"] if risk["score"] is not None else "Not assessed")} · '
             f'Scope: {e(rule["scope"])} · Default policy: {e(data["defaultPolicy"] or "unknown")} · '
             f'Reachability: {e(risk["reachability"])}</p>'
             f'{downloads("investigate", selected, line=rule["lineNumber"])}'
-            f'<h3>Score components</h3>{scores}<h3>Why flagged</h3>'
-            f'{finding_details(data["findings"])}<h3>Related rules</h3>{relationships}'
+            f'<h3>Score components</h3>{scores}{cap_note}<h3>All findings involving this rule</h3>'
+            f'{finding_details(data["findings"], rule["lineNumber"])}<h3>Related rules</h3>{relationships}'
             f'<details><summary>All rules in this chain</summary>{chain}</details>'
             f'<details><summary>Skipped input ({len(data["skipped"])})</summary>'
             f'<pre>{e(json.dumps(data["skipped"], indent=2, ensure_ascii=False))}</pre></details></section>')
@@ -300,6 +342,79 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(contents)
 
+    def do_POST(self):
+        """Accept a bounded local multipart upload, then redirect to its report."""
+        hosts = (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
+        if self.headers.get("Host") not in hosts:
+            self.send_bytes(403, "text/plain", b"Local host required.")
+            return
+        if self.headers.get("Origin") not in (None, *(f"http://{host}" for host in hosts)):
+            self.send_bytes(403, "text/plain", b"Cross-origin upload rejected.")
+            return
+        if self.path != "/upload":
+            self.send_bytes(404, "text/plain", b"Not found.")
+            return
+        try:
+            content_type = self.headers.get("Content-Type", "")
+            if not content_type.lower().startswith("multipart/form-data;") or "\r" in content_type or "\n" in content_type:
+                raise ValueError("Select a .txt file using the upload form.")
+            length = int(self.headers.get("Content-Length", "-1"))
+            if length <= 0 or length > MAX_UPLOAD_BYTES + 16384:
+                raise ValueError("Upload is empty or exceeds the size limit.")
+            self.connection.settimeout(15)
+            payload = self.rfile.read(length)
+            if len(payload) != length:
+                raise ValueError("Incomplete upload.")
+            message = BytesParser(policy=policy.default).parsebytes(
+                ("Content-Type: " + content_type + "\r\nMIME-Version: 1.0\r\n\r\n").encode("ascii") + payload)
+            if not message.is_multipart() or message.defects:
+                raise ValueError("Invalid upload data.")
+            fields = {}
+            for part in message.iter_parts():
+                name = part.get_param("name", header="content-disposition")
+                if name not in {"system", "snapshot", "file", "token"} or name in fields or part.is_multipart():
+                    raise ValueError("Invalid or repeated upload field.")
+                if part.defects:
+                    raise ValueError("Invalid upload part.")
+                fields[name] = part
+            if set(fields) != {"system", "snapshot", "file", "token"}:
+                raise ValueError("All upload fields are required.")
+            def field(name):
+                return fields[name].get_payload(decode=True).decode("utf-8")
+            if not hmac.compare_digest(field("token").encode("utf-8"), UPLOAD_TOKEN.encode("utf-8")):
+                self.send_bytes(403, "text/plain", b"Upload token invalid. Refresh the page.")
+                return
+            system, name = field("system").strip(), field("snapshot").strip()
+            if not NAME.fullmatch(system) or not NAME.fullmatch(name):
+                raise ValueError("System and snapshot names must contain 1–64 letters, digits, underscores or hyphens.")
+            filename = fields["file"].get_filename()
+            if not filename or not filename.lower().endswith(".txt"):
+                raise ValueError("Only .txt files can be uploaded.")
+            raw = fields["file"].get_payload(decode=True)
+            if not raw or len(raw) > MAX_UPLOAD_BYTES:
+                raise ValueError("File is empty or larger than 256 KiB.")
+            text = raw.decode("utf-8")
+            if not text.strip() or any(ord(c) < 32 and c not in "\r\n\t" for c in text):
+                raise ValueError("The file must be nonempty UTF-8 configuration text.")
+            if sum(bool(line.strip()) and not line.lstrip().startswith("#") for line in text.splitlines()) > MAX_CONFIG_LINES:
+                raise ValueError("At most 500 configuration lines can be uploaded.")
+            with tempfile.TemporaryDirectory(prefix="firewall-upload-") as folder:
+                path = Path(folder) / "upload.txt"
+                path.write_bytes(raw)
+                # Validate via Java first. Do not save a wholly unrecognized file.
+                result = self.client.json("analyze", str(path))
+                if result["summary"]["ruleCount"] == 0 and not result["policies"]:
+                    raise ValueError("No recognized firewall rules or chain policies found.")
+                self.client.call("save", system, name, str(path))
+            self.send_response(303)
+            self.send_header("Location", link(view="analysis", snapshot=f"{system}/{name}"))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+            body = f'<section><h2>Upload not completed</h2><p>{e(exc)}</p></section>'
+            self.send_bytes(400, "text/html; charset=utf-8", page("analysis", "", body).encode("utf-8"))
+
     # Example: requesting /?view=analysis&snapshot=web%2Fmonday displays a report.
     def do_GET(self):
         # Local-only host checking also limits DNS rebinding against this service.
@@ -322,10 +437,8 @@ class Handler(BaseHTTPRequestHandler):
             view = get("view", "analysis")
             if not keys:
                 body = ('<section><h2>No saved snapshots yet</h2>'
-                        '<p>Open your terminal in the project folder and run:</p>'
-                        '<pre>java -cp target/classes firewall.Main save web original samples/rules_sample.txt</pre>'
-                        '<p>Then refresh this page. If using a custom store, use the same --store option.</p></section>')
-                self.send_bytes(200, "text/html; charset=utf-8", page(view, "", body).encode())
+                        '<p>Upload a firewall export above to create your first snapshot and see its analysis.</p></section>')
+                self.send_bytes(200, "text/html; charset=utf-8", page("analysis", "", body).encode())
                 return
             selected = get("snapshot") or keys[0]
             if selected not in keys:

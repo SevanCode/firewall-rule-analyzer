@@ -263,7 +263,7 @@ public final class CleanupPlanner {
             Map<Integer, RuleIdentity.Entry> originalByLine) {
 
         Set<Kind> structural = EnumSet.of(
-                Kind.DUPLICATE, Kind.SHADOWED, Kind.CONFLICT, Kind.POLICY_REDUNDANT);
+                Kind.DUPLICATE, Kind.SHADOWED, Kind.CONFLICT, Kind.PARTIAL_CONFLICT, Kind.POLICY_REDUNDANT);
 
         List<ReviewItem> result = new ArrayList<>();
 

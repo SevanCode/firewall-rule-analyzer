@@ -26,6 +26,7 @@ public record Finding(
         RISKY_PORT,
         DUPLICATE,
         CONFLICT,
+        PARTIAL_CONFLICT,
         SHADOWED,
         BROAD_SOURCE,
         BROAD_PORTS,
